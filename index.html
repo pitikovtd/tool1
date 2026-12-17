@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<title>GRAPH / FIELD / TREEMAP</title>
+<style>
+  :root{
+    --bg:#0b0e14;
+    --panel:#111721;
+    --panel2:#0e131c;
+    --line:#1c2536;
+    --line2:#243049;
+    --text:#dde4f0;
+    --muted:#7c8aa5;
+    --accent:#3b82f6;
+    --accent2:#60a5fa;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:var(--bg); color:var(--text);
+    user-select:none; -webkit-user-select:none; font-size:14px;
+  }
+  #app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+
+  header{
+    background:var(--panel);
+    border-bottom:1px solid var(--line);
+    padding-top:env(safe-area-inset-top);
+  }
+  .brand-row{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px 14px 8px;
+  }
+  .brand{font-size:11px;font-weight:800;letter-spacing:.2em;color:var(--muted)}
+  .stats{
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:11px;color:var(--muted);white-space:nowrap;
+  }
+  .tabs{display:flex;padding:0 14px}
+  .tab{
+    appearance:none;background:transparent;border:0;
+    border-bottom:2px solid transparent;
+    color:var(--muted);padding:9px 14px 10px;
+    font-family:inherit;font-size:13px;font-weight:700;letter-spacing:.04em;
+    cursor:pointer;transition:color .15s, border-color .15s;
+  }
+  .tab.active{color:var(--text);border-bottom-color:var(--accent)}
+
+  #stage{flex:1;min-height:0;position:relative;display:flex}
+
+  /* ---------- graph ---------- */
+  #canvas{
+    flex:1;min-height:0;display:block;width:100%;
+    touch-action:none;-webkit-touch-callout:none;
+    background-color:var(--bg);
+    background-image:
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size:28px 28px;
+  }
+  #canvas[hidden]{display:none}
+
+  .edge{stroke:#3a4a68;stroke-width:2.5;stroke-linecap:round}
+  .edge-hit{stroke:transparent;stroke-width:20;pointer-events:stroke}
+  .node circle{fill:#141c2b;stroke:var(--accent2);stroke-width:2.5}
+  .node text{fill:var(--text);font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+  .node.selected circle{fill:#1d3053;stroke:#9cc2ff;stroke-width:3.5}
+
+  /* ---------- grid ---------- */
+  #gridWrap{flex:1;min-height:0;position:relative;overflow:hidden}
+  #gridWrap[hidden]{display:none}
+  #gridScroll{
+    position:absolute;inset:0;overflow:auto;
+    -webkit-overflow-scrolling:touch;
+    padding:16px;
+    display:flex;
+    align-items:flex-start;
+    justify-content:flex-start;
+  }
+  #gridCanvas{
+    display:block;touch-action:none;
+    margin:auto;
+    background:#0a0e16;
+    border:1px solid var(--line);
+    border-radius:4px;
+    flex:0 0 auto;
+  }
+
+  /* ---------- treemap ---------- */
+  #treemapWrap{
+    flex:1;min-height:0;padding:16px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  #treemapWrap[hidden]{display:none}
+  #treemapCanvas{
+    display:block;
+    background:#0a0e16;
+    border:1px solid var(--line);
+    border-radius:4px;
+    touch-action:manipulation;
+    cursor:pointer;
+  }
+
+  /* ---------- footer ---------- */
+  footer{
+    background:var(--panel);
+    border-top:1px solid var(--line);
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .tools{display:none;flex-direction:column;gap:8px}
+  .tools.visible{display:flex}
+  .row{display:flex;gap:8px;align-items:center}
+  .hint{font-size:11px;line-height:1.45;color:var(--muted);padding:0 2px}
+
+  .btn{
+    appearance:none;border:1px solid var(--line2);background:var(--panel2);
+    color:var(--text);border-radius:6px;
+    padding:11px 10px;font-size:13px;font-weight:600;
+    font-family:inherit;cursor:pointer;
+    transition:transform .06s, background .15s, border-color .15s;
+  }
+  .btn:active{transform:scale(.97);background:#1a2334}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:active{background:#2563eb}
+  .btn.danger{border-color:#4a2530;background:#1c1218;color:#fca5b5}
+  .btn.grow{flex:1}
+  .btn:disabled{opacity:.35;pointer-events:none}
+
+  .seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden;background:var(--panel2)}
+  .seg button{
+    appearance:none;background:transparent;border:0;border-right:1px solid var(--line2);
+    color:var(--muted);font-family:inherit;font-size:13px;font-weight:700;
+    padding:10px 12px;cursor:pointer;transition:background .15s,color .15s;
+  }
+  .seg button:last-child{border-right:0}
+  .seg button.active{background:var(--accent);color:#fff}
+
+  .icon{
+    appearance:none;border:1px solid var(--line2);background:var(--panel2);
+    color:var(--text);width:40px;height:40px;border-radius:6px;
+    font-size:16px;font-family:inherit;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .06s, background .15s;
+  }
+  .icon:active{transform:scale(.94);background:#1a2334}
+  .icon:disabled{opacity:.35;pointer-events:none}
+
+  .field{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+  .field input{
+    width:56px;height:38px;
+    background:var(--panel2);border:1px solid var(--line2);border-radius:6px;
+    color:var(--text);font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:14px;text-align:center;outline:none;padding:0 4px;
+    user-select:text;-webkit-user-select:text;
+  }
+  .field input:focus{border-color:var(--accent)}
+
+  .palette{
+    display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .palette::-webkit-scrollbar{display:none}
+
+  .swatch-btn{
+    appearance:none;flex:0 0 auto;
+    width:38px;height:38px;border-radius:6px;
+    border:2px solid var(--line2);background:transparent;
+    cursor:pointer;padding:3px;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .06s, border-color .15s;
+  }
+  .swatch-btn:active{transform:scale(.94)}
+  .swatch-btn.active{border-color:var(--text)}
+  .swatch-btn .dot{width:100%;height:100%;border-radius:3px;display:block}
+  .swatch-btn.eraser .dot{
+    background:repeating-linear-gradient(45deg,#2a3345,#2a3345 4px,#1c2434 4px,#1c2434 8px);
+  }
+
+  .color-item{
+    flex:0 0 auto;display:flex;align-items:center;gap:4px;
+    padding:4px;
+    border:1px solid var(--line2);border-radius:6px;
+    background:var(--panel2);
+  }
+  .color-item .swatch-btn{width:32px;height:32px;border-width:2px;padding:2px}
+  .color-item input{
+    width:86px;height:32px;
+    background:transparent;border:1px solid transparent;border-radius:4px;
+    color:var(--text);font-family:inherit;font-size:12px;
+    padding:0 6px;outline:none;
+    user-select:text;-webkit-user-select:text;
+  }
+  .color-item input:focus{border-color:var(--accent);background:#0b0e14}
+
+  .add-color{
+    appearance:none;flex:0 0 auto;
+    width:38px;height:38px;border-radius:6px;
+    border:1px dashed var(--line2);
+    background:transparent;color:var(--muted);
+    font-size:18px;font-weight:400;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .06s, color .15s, border-color .15s;
+  }
+  .add-color:active{transform:scale(.94);color:var(--text);border-color:var(--accent)}
+
+  /* ---------- treemap list ---------- */
+  .tm-list{
+    display:flex;flex-direction:column;gap:6px;
+    max-height:28vh;overflow-y:auto;padding-right:4px;
+  }
+  .tm-item{display:flex;gap:6px;align-items:center}
+  .tm-label{
+    flex:1;min-width:0;height:36px;
+    background:var(--panel2);border:1px solid var(--line2);border-radius:6px;
+    color:var(--text);padding:0 8px;font-family:inherit;font-size:13px;outline:none;
+    user-select:text;-webkit-user-select:text;
+  }
+  .tm-label:focus{border-color:var(--accent)}
+  .tm-value{
+    width:72px;height:36px;
+    background:var(--panel2);border:1px solid var(--line2);border-radius:6px;
+    color:var(--text);padding:0 8px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:13px;text-align:right;outline:none;
+    user-select:text;-webkit-user-select:text;
+  }
+  .tm-value:focus{border-color:var(--accent)}
+  .tm-del{
+    width:36px;height:36px;
+    border:1px solid var(--line2);background:var(--panel2);
+    color:#fca5b5;border-radius:6px;font-size:14px;
+    cursor:pointer;font-family:inherit;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .tm-del:active{background:#2a1a22}
+
+  /* ---------- toast ---------- */
+  #toast{
+    position:fixed;left:50%;
+    top:calc(86px + env(safe-area-inset-top));
+    transform:translate(-50%,-12px);
+    display:flex;align-items:center;gap:10px;
+    background:#1f2b45;color:#fff;border:1px solid var(--line2);
+    padding:9px 14px;border-radius:8px;
+    font-size:13px;font-weight:600;opacity:0;pointer-events:none;white-space:nowrap;
+    transition:opacity .2s, transform .2s;
+    box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:200;
+    max-width:calc(100vw - 24px);
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+  #toastAction{
+    appearance:none;border:0;background:rgba(255,255,255,.16);color:#fff;
+    border-radius:6px;padding:5px 10px;font-size:12px;font-weight:700;
+    font-family:inherit;cursor:pointer;pointer-events:auto;
+  }
+  #toastAction:active{background:rgba(255,255,255,.3)}
+  #toastAction[hidden]{display:none}
+
+  /* ---------- modal ---------- */
+  .modal{
+    position:fixed;inset:0;z-index:150;
+    display:flex;align-items:center;justify-content:center;
+    padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));
+    background:rgba(3,6,14,.78);
+    backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  }
+  .modal[hidden]{display:none}
+  .modal-box{
+    width:100%;max-width:440px;max-height:82vh;
+    display:flex;flex-direction:column;gap:10px;
+    background:var(--panel);border:1px solid var(--line2);
+    border-radius:10px;padding:14px;
+    box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+  .modal-title{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+  .modal-sub{font-size:12px;line-height:1.45;color:var(--muted)}
+  #modalText{
+    flex:1;min-height:150px;width:100%;
+    background:var(--bg);color:var(--text);
+    border:1px solid var(--line2);border-radius:6px;
+    padding:10px;resize:none;outline:none;
+    font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;
+    font-size:13px;line-height:1.55;
+    user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;
+  }
+  .modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div class="brand-row">
+      <div class="brand">GRAPH / FIELD / TREEMAP</div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-mode="graph">Граф</button>
+      <button class="tab" data-mode="grid">Поле</button>
+      <button class="tab" data-mode="treemap">Treemap</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <svg id="canvas"></svg>
+    <div id="gridWrap" hidden>
+      <div id="gridScroll">
+        <canvas id="gridCanvas"></canvas>
+      </div>
+    </div>
+    <div id="treemapWrap" hidden>
+      <canvas id="treemapCanvas"></canvas>
+    </div>
+  </main>
+
+  <footer>
+    <div id="graphTools" class="tools visible">
+      <div class="row">
+        <div class="seg" id="sizeSeg">
+          <button data-size="sm">S</button>
+          <button data-size="md">M</button>
+          <button data-size="lg">L</button>
+        </div>
+        <div style="flex:1"></div>
+        <button class="icon" id="btnUndo" aria-label="Отменить">↶</button>
+        <button class="icon" id="btnRedo" aria-label="Повторить">↷</button>
+      </div>
+      <div class="row">
+        <button class="btn grow" id="btnMode">Правка</button>
+        <button class="btn danger grow" id="btnClear">Очистить</button>
+        <button class="btn primary grow" id="btnCopyGraph">Копировать</button>
+      </div>
+      <div class="hint" id="hintGraph">
+        Тап по пустому месту — вершина. Тап по вершине, затем по другой — ребро. Долгое нажатие — удалить.
+      </div>
+    </div>
+
+    <div id="gridTools" class="tools">
+      <div class="row">
+        <label class="field">СТРОК
+          <input type="number" id="inRows" min="1" max="64" value="8" inputmode="numeric">
+        </label>
+        <label class="field">СТОЛБ
+          <input type="number" id="inCols" min="1" max="64" value="8" inputmode="numeric">
+        </label>
+        <button class="btn" id="btnApplySize">Размер</button>
+      </div>
+      <div class="palette" id="palette"></div>
+      <div class="row">
+        <button class="btn danger grow" id="btnClearGrid">Очистить</button>
+        <button class="btn primary grow" id="btnCopyGrid">Копировать</button>
+      </div>
+      <div class="hint">
+        Выберите цвет или ластик и рисуйте. Правая кнопка мыши — ластик. Пробел + перетаскивание — перемещение поля (когда оно больше экрана). Название цвета меняется прямо в поле рядом.
+      </div>
+    </div>
+
+    <div id="treemapTools" class="tools">
+      <div class="row">
+        <button class="btn" id="btnAddItem">+ Элемент</button>
+        <button class="btn danger grow" id="btnClearTreemap">Очистить</button>
+        <button class="btn primary grow" id="btnCopyTreemap">Копировать</button>
+      </div>
+      <div class="tm-list" id="tmList"></div>
+      <div class="hint">
+        Введите названия и значения. Площадь прямоугольника пропорциональна значению. Тап по прямоугольнику — переход к его строке.
+      </div>
+    </div>
+  </footer>
+</div>
+
+<div class="modal" id="textModal" hidden>
+  <div class="modal-box">
+    <div class="modal-title">Не удалось скопировать</div>
+    <div class="modal-sub">Текст выделен. Скопируйте его вручную.</div>
+    <textarea id="modalText" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+    <div class="modal-actions">
+      <button class="btn" id="btnSelectAll">Выделить всё</button>
+      <button class="btn primary" id="btnModalClose">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast">
+  <span id="toastMsg"></span>
+  <button id="toastAction" hidden>Отменить</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const TAP = 8;
+  const LONG_PRESS = 500;
+  const MAX_DIM = 64;
+  const MAX_PALETTE = 24;
+  const STORAGE_KEY = 'graph-builder-v3';
+  const MIN_CELL = 20;
+
+  /* ================= DOM ================= */
+  const svg        = document.getElementById('canvas');
+  const gridWrap   = document.getElementById('gridWrap');
+  const gridScroll = document.getElementById('gridScroll');
+  const gridCanvas = document.getElementById('gridCanvas');
+  const gctx       = gridCanvas.getContext('2d');
+
+  const treemapWrap   = document.getElementById('treemapWrap');
+  const treemapCanvas = document.getElementById('treemapCanvas');
+  const tmctx         = treemapCanvas.getContext('2d');
+  const tmList        = document.getElementById('tmList');
+
+  const statsEl   = document.getElementById('stats');
+  const hintGraph = document.getElementById('hintGraph');
+
+  const graphTools   = document.getElementById('graphTools');
+  const gridTools    = document.getElementById('gridTools');
+  const treemapTools = document.getElementById('treemapTools');
+
+  const btnMode      = document.getElementById('btnMode');
+  const btnClear     = document.getElementById('btnClear');
+  const btnCopyGraph = document.getElementById('btnCopyGraph');
+  const btnUndo      = document.getElementById('btnUndo');
+  const btnRedo      = document.getElementById('btnRedo');
+  const sizeSeg      = document.getElementById('sizeSeg');
+
+  const inRows       = document.getElementById('inRows');
+  const inCols       = document.getElementById('inCols');
+  const btnApplySize = document.getElementById('btnApplySize');
+  const paletteEl    = document.getElementById('palette');
+  const btnClearGrid = document.getElementById('btnClearGrid');
+  const btnCopyGrid  = document.getElementById('btnCopyGrid');
+
+  const btnAddItem      = document.getElementById('btnAddItem');
+  const btnClearTreemap = document.getElementById('btnClearTreemap');
+  const btnCopyTreemap  = document.getElementById('btnCopyTreemap');
+
+  const toastEl  = document.getElementById('toast');
+  const toastMsg = document.getElementById('toastMsg');
+  const toastAct = document.getElementById('toastAction');
+
+  const textModal = document.getElementById('textModal');
+  const modalText = document.getElementById('modalText');
+
+  /* ================= state ================= */
+  let currentMode = 'graph';
+
+  const graphState = {
+    nodes: [], edges: [],
+    nextId: 1, labelCounter: 0,
+    vertexSize: 'md'
+  };
+  let editMode = 'edit';
+  let selectedId = null;
+  let drag = null;
+
+  const SIZES = {
+    sm: { r: 14, fs: 11 },
+    md: { r: 22, fs: 15 },
+    lg: { r: 32, fs: 20 }
+  };
+  const sizeOf = (node) => SIZES[node && node.size] || SIZES.md;
+  const currentSize = () => SIZES[graphState.vertexSize] || SIZES.md;
+
+  const DEFAULT_PALETTE = [
+    { color: '#e05252', name: 'красный' },
+    { color: '#e08a3c', name: 'оранжевый' },
+    { color: '#e0c341', name: 'жёлтый' },
+    { color: '#4caf50', name: 'зелёный' },
+    { color: '#2aa198', name: 'бирюзовый' },
+    { color: '#3b82f6', name: 'синий' },
+    { color: '#8b5cf6', name: 'фиолетовый' }
+  ];
+
+  const gridState = {
+    rows: 8, cols: 8,
+    cells: [],
+    palette: DEFAULT_PALETTE.map(c => ({ color: c.color, name: c.name })),
+    activeTool: 0
+  };
+
+  const TREEMAP_COLORS = [
+    '#e05252', '#e08a3c', '#e0c341', '#4caf50', '#2aa198',
+    '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316',
+    '#84cc16', '#06b6d4', '#a855f7', '#ef4444'
+  ];
+
+  const treemapState = {
+    items: [],
+    nextId: 1
+  };
+
+  function makeCells(rows, cols) {
+    return new Array(rows * cols).fill(null);
+  }
+
+  function newTreemapItem(label, value) {
+    const id = treemapState.nextId++;
+    const color = TREEMAP_COLORS[(id - 1) % TREEMAP_COLORS.length];
+    return { id, label, value, color };
+  }
+
+  /* ================= history (graph) ================= */
+  const HISTORY_LIMIT = 60;
+  let undoStack = [], redoStack = [];
+
+  function graphSnapshot(){
+    return {
+      nodes: JSON.parse(JSON.stringify(graphState.nodes)),
+      edges: JSON.parse(JSON.stringify(graphState.edges)),
+      nextId: graphState.nextId,
+      labelCounter: graphState.labelCounter
+    };
+  }
+  function graphRestore(s){
+    graphState.nodes = s.nodes;
+    graphState.edges = s.edges;
+    graphState.nextId = s.nextId;
+    graphState.labelCounter = s.labelCounter;
+  }
+  function pushUndo(){
+    undoStack.push(graphSnapshot());
+    if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+    redoStack = [];
+    updateUndoButtons();
+  }
+  function undo(){
+    if (!undoStack.length) return;
+    redoStack.push(graphSnapshot());
+    graphRestore(undoStack.pop());
+    selectedId = null;
+    renderGraph(); save();
+    updateUndoButtons();
+    showToast('Отменено');
+  }
+  function redo(){
+    if (!redoStack.length) return;
+    undoStack.push(graphSnapshot());
+    graphRestore(redoStack.pop());
+    selectedId = null;
+    renderGraph(); save();
+    updateUndoButtons();
+    showToast('Повторено');
+  }
+  function updateUndoButtons(){
+    btnUndo.disabled = undoStack.length === 0;
+    btnRedo.disabled = redoStack.length === 0;
+  }
+
+  /* ================= helpers ================= */
+  const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+  const isInputFocused = () => {
+    const el = document.activeElement;
+    return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
+  };
+
+  function labelFor(i) {
+    const L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    let s = '', n = i;
+    do { s = L[n % 26] + s; n = Math.floor(n / 26) - 1; } while (n >= 0);
+    return s;
+  }
+
+  function getSVGPos(e) {
+    const r = svg.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  const nodeById = id => graphState.nodes.find(n => n.id === id);
+  const edgeExists = (a, b) =>
+    graphState.edges.some(e => (e.a === a && e.b === b) || (e.a === b && e.b === a));
+
+  function clampGraphPos(x, y, r) {
+    const w = svg.clientWidth  || 320;
+    const h = svg.clientHeight || 480;
+    if (r == null) r = currentSize().r;
+    return {
+      x: clamp(x, r + 4, Math.max(r + 4, w - r - 4)),
+      y: clamp(y, r + 4, Math.max(r + 4, h - r - 4))
+    };
+  }
+
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    const k = n => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    const toHex = v => Math.round(255 * v).toString(16).padStart(2, '0');
+    return '#' + toHex(f(0)) + toHex(f(8)) + toHex(f(4));
+  }
+
+  /* ================= GRAPH ================= */
+  function addNode(x, y) {
+    const r = currentSize().r;
+    const p = clampGraphPos(x, y, r);
+    graphState.nodes.push({
+      id: graphState.nextId++,
+      label: labelFor(graphState.labelCounter++),
+      x: p.x, y: p.y,
+      size: graphState.vertexSize
+    });
+  }
+  function addEdge(a, b) {
+    if (a === b || edgeExists(a, b)) return false;
+    graphState.edges.push({ a, b });
+    return true;
+  }
+  function deleteNode(id) {
+    graphState.nodes = graphState.nodes.filter(n => n.id !== id);
+    graphState.edges = graphState.edges.filter(e => e.a !== id && e.b !== id);
+    if (selectedId === id) selectedId = null;
+  }
+  function deleteEdge(i) { graphState.edges.splice(i, 1); }
+
+  function renderGraph() {
+    const frag      = document.createDocumentFragment();
+    const edgeLayer = document.createElementNS(NS, 'g');
+    const nodeLayer = document.createElementNS(NS, 'g');
+
+    graphState.edges.forEach((e, idx) => {
+      const a = nodeById(e.a), b = nodeById(e.b);
+      if (!a || !b) return;
+
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
+      line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
+      line.setAttribute('class', 'edge');
+      edgeLayer.appendChild(line);
+
+      const hit = document.createElementNS(NS, 'line');
+      hit.setAttribute('x1', a.x); hit.setAttribute('y1', a.y);
+      hit.setAttribute('x2', b.x); hit.setAttribute('y2', b.y);
+      hit.setAttribute('class', 'edge-hit');
+      hit.dataset.index = idx;
+      edgeLayer.appendChild(hit);
+    });
+
+    graphState.nodes.forEach(n => {
+      const sz = sizeOf(n);
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'node' + (n.id === selectedId ? ' selected' : ''));
+      g.dataset.id = n.id;
+
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', n.x); c.setAttribute('cy', n.y);
+      c.setAttribute('r', sz.r);
+
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('x', n.x); t.setAttribute('y', n.y);
+      t.style.fontSize = sz.fs + 'px';
+      t.textContent = n.label;
+
+      g.appendChild(c);
+      g.appendChild(t);
+      nodeLayer.appendChild(g);
+    });
+
+    frag.appendChild(edgeLayer);
+    frag.appendChild(nodeLayer);
+    svg.textContent = '';
+    svg.appendChild(frag);
+
+    updateStats();
+  }
+
+  function updateStats() {
+    if (currentMode === 'graph') {
+      statsEl.textContent = 'V ' + graphState.nodes.length + '  E ' + graphState.edges.length;
+    } else if (currentMode === 'grid') {
+      const filled = gridState.cells.reduce((acc, v) => acc + (v != null ? 1 : 0), 0);
+      statsEl.textContent = 'GRID ' + gridState.cols + '×' + gridState.rows + '  FILLED ' + filled;
+    } else {
+      const total = treemapState.items.reduce((s, i) => s + (i.value > 0 ? i.value : 0), 0);
+      statsEl.textContent = 'TREEMAP ' + treemapState.items.length + '  SUM ' + total;
+    }
+  }
+
+  /* ---------- graph pointer ---------- */
+  function onGraphPointerDown(e) {
+    if (currentMode !== 'graph') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const p = getSVGPos(e);
+    const t = e.target;
+    const nodeEl = t.closest ? t.closest('.node') : null;
+    const edgeEl = t.closest ? t.closest('.edge-hit') : null;
+
+    drag = {
+      pointerId: e.pointerId,
+      startX: p.x, startY: p.y,
+      moved: false,
+      undoPushed: false,
+      lpFired: false,
+      lpTimer: null,
+      nodeId:    nodeEl ? Number(nodeEl.dataset.id) : null,
+      edgeIndex: edgeEl ? Number(edgeEl.dataset.index) : null,
+      ox: 0, oy: 0
+    };
+
+    if (drag.nodeId != null) {
+      const n = nodeById(drag.nodeId);
+      if (n) { drag.ox = n.x; drag.oy = n.y; }
+    }
+
+    if (drag.nodeId != null || drag.edgeIndex != null) {
+      const d = drag;
+      d.lpTimer = setTimeout(() => {
+        if (!drag || drag !== d || d.moved || d.lpFired) return;
+        d.lpFired = true;
+        if (navigator.vibrate) { try { navigator.vibrate(15); } catch (err) {} }
+
+        if (d.nodeId != null) {
+          pushUndo();
+          deleteNode(d.nodeId);
+          renderGraph(); save();
+          showToast('Вершина удалена', 'Отменить', undo);
+        } else if (d.edgeIndex != null) {
+          pushUndo();
+          deleteEdge(d.edgeIndex);
+          renderGraph(); save();
+          showToast('Ребро удалено', 'Отменить', undo);
+        }
+        drag = null;
+      }, LONG_PRESS);
+    }
+
+    try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  }
+
+  function onGraphPointerMove(e) {
+    if (currentMode !== 'graph') return;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+
+    const p = getSVGPos(e);
+    const dx = p.x - drag.startX;
+    const dy = p.y - drag.startY;
+
+    if (!drag.moved && Math.hypot(dx, dy) > TAP) {
+      drag.moved = true;
+      if (drag.lpTimer) { clearTimeout(drag.lpTimer); drag.lpTimer = null; }
+    }
+
+    if (drag.moved && drag.nodeId != null && editMode === 'edit') {
+      const n = nodeById(drag.nodeId);
+      if (n) {
+        if (!drag.undoPushed) { pushUndo(); drag.undoPushed = true; }
+        const sz = sizeOf(n);
+        const pos = clampGraphPos(drag.ox + dx, drag.oy + dy, sz.r);
+        n.x = pos.x; n.y = pos.y;
+        renderGraph();
+      }
+      e.preventDefault();
+    }
+  }
+
+  function onGraphPointerUp(e) {
+    if (currentMode !== 'graph') return;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+
+    const d = drag;
+    drag = null;
+    if (d.lpTimer) { clearTimeout(d.lpTimer); d.lpTimer = null; }
+
+    const p = getSVGPos(e);
+    const dx = p.x - d.startX;
+    const dy = p.y - d.startY;
+    const isTap = Math.hypot(dx, dy) < TAP;
+
+    if (isTap) handleGraphTap(p, d);
+
+    renderGraph();
+    save();
+  }
+
+  function handleGraphTap(p, d) {
+    if (editMode === 'delete') {
+      if (d.nodeId != null) {
+        pushUndo();
+        deleteNode(d.nodeId);
+        showToast('Вершина удалена', 'Отменить', undo);
+      } else if (d.edgeIndex != null) {
+        pushUndo();
+        deleteEdge(d.edgeIndex);
+        showToast('Ребро удалено', 'Отменить', undo);
+      }
+      return;
+    }
+
+    if (d.nodeId != null) {
+      if (selectedId == null)          selectedId = d.nodeId;
+      else if (selectedId === d.nodeId) selectedId = null;
+      else {
+        const a = selectedId, b = d.nodeId;
+        if (a !== b && !edgeExists(a, b)) {
+          pushUndo();
+          addEdge(a, b);
+        }
+        selectedId = null;
+      }
+    } else if (d.edgeIndex != null) {
+      selectedId = null;
+    } else {
+      if (selectedId != null) selectedId = null;
+      else { pushUndo(); addNode(p.x, p.y); }
+    }
+  }
+
+  svg.addEventListener('pointerdown', onGraphPointerDown);
+  svg.addEventListener('pointermove', onGraphPointerMove);
+  svg.addEventListener('pointerup',   onGraphPointerUp);
+  svg.addEventListener('pointercancel', () => {
+    if (drag && drag.lpTimer) clearTimeout(drag.lpTimer);
+    drag = null;
+    if (currentMode === 'graph') renderGraph();
+  });
+  svg.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ================= GRID ================= */
+  let cellSize = 32;
+
+  function computeCellSize() {
+    const wrapW = gridScroll.clientWidth  - 32;
+    const wrapH = gridScroll.clientHeight - 32;
+    if (wrapW <= 0 || wrapH <= 0) { cellSize = MIN_CELL; return; }
+    const maxDim = Math.max(gridState.rows, gridState.cols);
+    const fit = Math.floor(Math.min(wrapW, wrapH) / maxDim);
+    cellSize = clamp(fit, MIN_CELL, 64);
+  }
+
+  function drawGridAll() {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = cellSize * gridState.cols;
+    const cssH = cellSize * gridState.rows;
+
+    gridCanvas.style.width  = cssW + 'px';
+    gridCanvas.style.height = cssH + 'px';
+    gridCanvas.width  = Math.round(cssW * dpr);
+    gridCanvas.height = Math.round(cssH * dpr);
+
+    gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gctx.clearRect(0, 0, cssW, cssH);
+
+    gctx.fillStyle = '#0a0e16';
+    gctx.fillRect(0, 0, cssW, cssH);
+
+    for (let r = 0; r < gridState.rows; r++) {
+      for (let c = 0; c < gridState.cols; c++) {
+        drawGridCell(r, c);
+      }
+    }
+  }
+
+  function drawGridCell(r, c) {
+    const x = c * cellSize;
+    const y = r * cellSize;
+    const idx = r * gridState.cols + c;
+    const val = gridState.cells[idx];
+
+    if (val != null && gridState.palette[val]) {
+      gctx.fillStyle = gridState.palette[val].color;
+    } else {
+      gctx.fillStyle = '#0a0e16';
+    }
+    const pad = cellSize >= 8 ? 1 : 0;
+    gctx.fillRect(x + pad, y + pad,
+                  Math.max(0, cellSize - pad * 2),
+                  Math.max(0, cellSize - pad * 2));
+  }
+
+  function getGridCellFromEvent(e) {
+    const rect = gridCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
+    const c = Math.floor(x / cellSize);
+    const r = Math.floor(y / cellSize);
+    if (r < 0 || r >= gridState.rows || c < 0 || c >= gridState.cols) return null;
+    return { r, c, idx: r * gridState.cols + c };
+  }
+
+  function paintAt(cell, value) {
+    if (!cell) return;
+    if (gridState.cells[cell.idx] === value) return;
+    gridState.cells[cell.idx] = value;
+    drawGridCell(cell.r, cell.c);
+    updateStats();
+  }
+
+  /* --- space+drag pan, right-click erase, normal paint --- */
+  let spaceDown = false;
+  let painting = null;
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && currentMode === 'grid' && !isInputFocused()) {
+      e.preventDefault();
+      if (!spaceDown) {
+        spaceDown = true;
+        gridCanvas.style.cursor = 'grab';
+      }
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      gridCanvas.style.cursor = '';
+    }
+  });
+  window.addEventListener('blur', () => {
+    spaceDown = false;
+    gridCanvas.style.cursor = '';
+  });
+
+  gridCanvas.addEventListener('pointerdown', (e) => {
+    if (currentMode !== 'grid') return;
+
+    if (spaceDown) {
+      painting = {
+        pointerId: e.pointerId,
+        mode: 'pan',
+        startX: e.clientX, startY: e.clientY,
+        startScrollLeft: gridScroll.scrollLeft,
+        startScrollTop:  gridScroll.scrollTop
+      };
+      gridCanvas.style.cursor = 'grabbing';
+      try { gridCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      return;
+    }
+
+    const isRight = (e.pointerType === 'mouse' && e.button === 2);
+    if (isRight) {
+      painting = { pointerId: e.pointerId, mode: 'erase', lastIdx: -1 };
+      try { gridCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+      const cell = getGridCellFromEvent(e);
+      if (cell) { paintAt(cell, null); painting.lastIdx = cell.idx; }
+      e.preventDefault();
+      return;
+    }
+
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const cell = getGridCellFromEvent(e);
+    if (!cell) return;
+    painting = { pointerId: e.pointerId, mode: 'paint', lastIdx: -1 };
+    try { gridCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+    const value = gridState.activeTool === -1 ? null : gridState.activeTool;
+    paintAt(cell, value);
+    painting.lastIdx = cell.idx;
+    e.preventDefault();
+  });
+
+  gridCanvas.addEventListener('pointermove', (e) => {
+    if (!painting || e.pointerId !== painting.pointerId) return;
+
+    if (painting.mode === 'pan') {
+      const dx = painting.startX - e.clientX;
+      const dy = painting.startY - e.clientY;
+      gridScroll.scrollLeft = painting.startScrollLeft + dx;
+      gridScroll.scrollTop  = painting.startScrollTop  + dy;
+      e.preventDefault();
+      return;
+    }
+
+    const cell = getGridCellFromEvent(e);
+    if (!cell) return;
+    if (cell.idx === painting.lastIdx) return;
+
+    if (painting.mode === 'erase') {
+      paintAt(cell, null);
+    } else {
+      const value = gridState.activeTool === -1 ? null : gridState.activeTool;
+      paintAt(cell, value);
+    }
+    painting.lastIdx = cell.idx;
+    e.preventDefault();
+  });
+
+  function endPainting(e) {
+    if (!painting) return;
+    if (e && e.pointerId !== painting.pointerId) return;
+    const wasPan = (painting.mode === 'pan');
+    painting = null;
+    if (wasPan) gridCanvas.style.cursor = spaceDown ? 'grab' : '';
+    save();
+  }
+  gridCanvas.addEventListener('pointerup', endPainting);
+  gridCanvas.addEventListener('pointercancel', endPainting);
+  gridCanvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ---------- grid palette ---------- */
+  function renderPalette() {
+    paletteEl.textContent = '';
+
+    const eraserBtn = document.createElement('button');
+    eraserBtn.className = 'swatch-btn eraser' + (gridState.activeTool === -1 ? ' active' : '');
+    eraserBtn.title = 'Ластик';
+    eraserBtn.dataset.tool = '-1';
+    const edot = document.createElement('span');
+    edot.className = 'dot';
+    eraserBtn.appendChild(edot);
+    eraserBtn.addEventListener('click', () => setActiveTool(-1));
+    paletteEl.appendChild(eraserBtn);
+
+    gridState.palette.forEach((p, i) => {
+      const item = document.createElement('div');
+      item.className = 'color-item';
+
+      const sw = document.createElement('button');
+      sw.className = 'swatch-btn' + (gridState.activeTool === i ? ' active' : '');
+      sw.dataset.tool = String(i);
+      sw.title = p.name;
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.background = p.color;
+      sw.appendChild(dot);
+      sw.addEventListener('click', () => setActiveTool(i));
+      item.appendChild(sw);
+
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = p.name;
+      inp.placeholder = 'метка';
+      inp.spellcheck = false;
+      inp.autocapitalize = 'off';
+      inp.autocorrect = 'off';
+      inp.addEventListener('input', () => {
+        gridState.palette[i].name = inp.value;
+        sw.title = inp.value;
+        save();
+      });
+      inp.addEventListener('focus', () => setActiveTool(i));
+      item.appendChild(inp);
+
+      paletteEl.appendChild(item);
+    });
+
+    if (gridState.palette.length < MAX_PALETTE) {
+      const add = document.createElement('button');
+      add.className = 'add-color';
+      add.title = 'Добавить цвет';
+      add.textContent = '+';
+      add.addEventListener('click', addColor);
+      paletteEl.appendChild(add);
+    }
+  }
+
+  function setActiveTool(i) {
+    gridState.activeTool = i;
+    paletteEl.querySelectorAll('.swatch-btn').forEach(btn => {
+      const t = Number(btn.dataset.tool);
+      btn.classList.toggle('active', t === i);
+    });
+    save();
+  }
+
+  function nextColor() {
+    const hues = [210, 0, 130, 42, 275, 175, 320, 90, 240, 20, 300, 155, 190, 60, 340];
+    const i = gridState.palette.length;
+    return hslToHex(hues[i % hues.length], 62, 58);
+  }
+
+  function addColor() {
+    if (gridState.palette.length >= MAX_PALETTE) return;
+    gridState.palette.push({
+      color: nextColor(),
+      name: 'цвет ' + (gridState.palette.length + 1)
+    });
+    renderPalette();
+    save();
+  }
+
+  /* ---------- grid size ---------- */
+  function applyGridSize() {
+    let r = parseInt(inRows.value, 10);
+    let c = parseInt(inCols.value, 10);
+    if (!Number.isFinite(r)) r = gridState.rows;
+    if (!Number.isFinite(c)) c = gridState.cols;
+    r = clamp(r, 1, MAX_DIM);
+    c = clamp(c, 1, MAX_DIM);
+    inRows.value = r;
+    inCols.value = c;
+
+    if (r === gridState.rows && c === gridState.cols) {
+      recomputeGrid();
+      return;
+    }
+
+    const newCells = makeCells(r, c);
+    const minR = Math.min(r, gridState.rows);
+    const minC = Math.min(c, gridState.cols);
+    for (let rr = 0; rr < minR; rr++) {
+      for (let cc = 0; cc < minC; cc++) {
+        newCells[rr * c + cc] = gridState.cells[rr * gridState.cols + cc];
+      }
+    }
+
+    gridState.rows = r;
+    gridState.cols = c;
+    gridState.cells = newCells;
+    recomputeGrid();
+    save();
+    showToast('Размер поля ' + c + '×' + r);
+  }
+
+  function recomputeGrid() {
+    computeCellSize();
+    drawGridAll();
+    updateStats();
+  }
+
+  /* ================= TREEMAP ================= */
+  let treemapLayout = [];
+
+  function worstAspect(row, side) {
+    if (row.length === 0) return Infinity;
+    const sum = row.reduce((s, i) => s + i.area, 0);
+    const maxA = Math.max(...row.map(i => i.area));
+    const minA = Math.min(...row.map(i => i.area));
+    if (minA <= 0) return Infinity;
+    const s2 = sum * sum;
+    const side2 = side * side;
+    return Math.max((side2 * maxA) / s2, s2 / (side2 * minA));
+  }
+
+  function squarifyRec(items, x, y, w, h) {
+    if (items.length === 0 || w <= 0 || h <= 0) return [];
+    if (items.length === 1) return [{ x, y, w, h, item: items[0].item }];
+
+    const isWide = w >= h;
+    const side = isWide ? h : w;
+
+    let row = [items[0]];
+    let rest = items.slice(1);
+
+    while (rest.length > 0) {
+      const newRow = row.concat([rest[0]]);
+      if (worstAspect(newRow, side) <= worstAspect(row, side)) {
+        row = newRow;
+        rest = rest.slice(1);
+      } else {
+        break;
+      }
+    }
+
+    const rowArea = row.reduce((s, i) => s + i.area, 0);
+    const result = [];
+
+    if (isWide) {
+      const colW = rowArea / h;
+      let cy = y;
+      for (const it of row) {
+        const cellH = it.area / colW;
+        result.push({ x, y: cy, w: colW, h: cellH, item: it.item });
+        cy += cellH;
+      }
+      result.push(...squarifyRec(rest, x + colW, y, w - colW, h));
+    } else {
+      const rowH = rowArea / w;
+      let cx = x;
+      for (const it of row) {
+        const cellW = it.area / rowH;
+        result.push({ x: cx, y, w: cellW, h: rowH, item: it.item });
+        cx += cellW;
+      }
+      result.push(...squarifyRec(rest, x, y + rowH, w, h - rowH));
+    }
+
+    return result;
+  }
+
+  function squarify(items, x, y, w, h) {
+    if (items.length === 0) return [];
+    if (items.length === 1) return [{ x, y, w, h, item: items[0] }];
+    const total = items.reduce((s, i) => s + i.value, 0);
+    if (total <= 0) return [];
+    const scale = (w * h) / total;
+    const scaled = items.map(i => ({ item: i, area: i.value * scale }));
+    return squarifyRec(scaled, x, y, w, h);
+  }
+
+  function renderTreemap() {
+    const wrapW = treemapWrap.clientWidth  - 32;
+    const wrapH = treemapWrap.clientHeight - 32;
+    if (wrapW <= 0 || wrapH <= 0) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    treemapCanvas.style.width  = wrapW + 'px';
+    treemapCanvas.style.height = wrapH + 'px';
+    treemapCanvas.width  = Math.round(wrapW * dpr);
+    treemapCanvas.height = Math.round(wrapH * dpr);
+
+    tmctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tmctx.clearRect(0, 0, wrapW, wrapH);
+    tmctx.fillStyle = '#0a0e16';
+    tmctx.fillRect(0, 0, wrapW, wrapH);
+
+    const items = treemapState.items.filter(i => i.value > 0);
+
+    if (items.length === 0) {
+      treemapLayout = [];
+      tmctx.fillStyle = '#7c8aa5';
+      tmctx.font = '13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+      tmctx.textAlign = 'center';
+      tmctx.textBaseline = 'middle';
+      tmctx.fillText('Нет элементов', wrapW / 2, wrapH / 2);
+      return;
+    }
+
+    treemapLayout = squarify(items, 0, 0, wrapW, wrapH);
+
+    for (const rect of treemapLayout) {
+      tmctx.fillStyle = rect.item.color;
+      tmctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+      tmctx.strokeStyle = '#0b0e14';
+      tmctx.lineWidth = 1.5;
+      tmctx.strokeRect(rect.x + 0.75, rect.y + 0.75,
+                       Math.max(0, rect.w - 1.5), Math.max(0, rect.h - 1.5));
+
+      if (rect.w >= 44 && rect.h >= 26) {
+        const fontSize = clamp(Math.min(rect.w, rect.h) / 3.2, 10, 15);
+        tmctx.fillStyle = '#fff';
+        tmctx.textAlign = 'center';
+        tmctx.textBaseline = 'middle';
+        tmctx.font = 'bold ' + fontSize + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+
+        const cx = rect.x + rect.w / 2;
+        const cy = rect.y + rect.h / 2;
+        const label = rect.item.label || '?';
+
+        tmctx.fillText(label, cx, cy - fontSize * 0.55);
+
+        tmctx.font = (fontSize * 0.85) + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+        tmctx.fillText(String(rect.item.value), cx, cy + fontSize * 0.55);
+      }
+    }
+  }
+
+  function renderTreemapList() {
+    tmList.textContent = '';
+
+    treemapState.items.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'tm-item';
+
+      const label = document.createElement('input');
+      label.type = 'text';
+      label.className = 'tm-label';
+      label.value = item.label;
+      label.placeholder = 'название';
+      label.spellcheck = false;
+      label.autocapitalize = 'off';
+      label.autocorrect = 'off';
+      label.addEventListener('input', () => {
+        item.label = label.value;
+        renderTreemap();
+        updateStats();
+        save();
+      });
+
+      const value = document.createElement('input');
+      value.type = 'number';
+      value.className = 'tm-value';
+      value.value = item.value;
+      value.min = 0;
+      value.inputMode = 'decimal';
+      value.addEventListener('input', () => {
+        const v = parseFloat(value.value);
+        item.value = Number.isFinite(v) && v >= 0 ? v : 0;
+        renderTreemap();
+        updateStats();
+        save();
+      });
+
+      const del = document.createElement('button');
+      del.className = 'tm-del';
+      del.textContent = '✕';
+      del.title = 'Удалить';
+      del.addEventListener('click', () => {
+        treemapState.items = treemapState.items.filter(x => x !== item);
+        renderTreemapList();
+        renderTreemap();
+        updateStats();
+        save();
+      });
+
+      row.appendChild(label);
+      row.appendChild(value);
+      row.appendChild(del);
+      tmList.appendChild(row);
+    });
+
+    requestAnimationFrame(() => renderTreemap());
+  }
+
+  treemapCanvas.addEventListener('pointerdown', (e) => {
+    if (currentMode !== 'treemap') return;
+    const rect = treemapCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    for (const r of treemapLayout) {
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+        const idx = treemapState.items.indexOf(r.item);
+        if (idx >= 0) {
+          const rows = tmList.querySelectorAll('.tm-item');
+          const row = rows[idx];
+          if (row) {
+            const inp = row.querySelector('.tm-label');
+            if (inp) { inp.focus(); inp.select(); }
+            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+        break;
+      }
+    }
+  });
+
+  /* ================= describe ================= */
+  function describeGraph() {
+    const n = graphState.nodes.length;
+    const m = graphState.edges.length;
+    if (n === 0) return 'Граф пуст.';
+
+    const SIZE_TAG = { sm: 'S', md: 'M', lg: 'L' };
+    const lines = [];
+    lines.push('Граф: вершин — ' + n + ', рёбер — ' + m);
+    lines.push('Вершины: ' + graphState.nodes.map(v => {
+      const tag = SIZE_TAG[v.size] || 'M';
+      return v.label + '(' + tag + ')';
+    }).join(', '));
+
+    if (m > 0) {
+      const pairs = graphState.edges
+        .map(e => {
+          const a = nodeById(e.a), b = nodeById(e.b);
+          return (a && b) ? a.label + '—' + b.label : null;
+        })
+        .filter(Boolean);
+      lines.push('Рёбра: ' + pairs.join(', '));
+    } else {
+      lines.push('Рёбер нет');
+    }
+    return lines.join('\n');
+  }
+
+  function describeGrid() {
+    const { rows, cols, cells, palette } = gridState;
+    const lines = [];
+    lines.push('Поле ' + cols + '×' + rows);
+
+    const items = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const v = cells[r * cols + c];
+        if (v == null) continue;
+        const p = palette[v];
+        if (!p) continue;
+        items.push((c + 1) + ':' + (r + 1) + '(' + p.name + ')');
+      }
+    }
+
+    if (items.length === 0) {
+      lines.push('Пусто');
+    } else {
+      lines.push('Клеток: ' + items.length);
+      lines.push(items.join(', '));
+    }
+    return lines.join('\n');
+  }
+
+  function describeTreemap() {
+    const items = treemapState.items.filter(i => i.value > 0);
+    if (items.length === 0) return 'Treemap пуст.';
+
+    const total = items.reduce((s, i) => s + i.value, 0);
+    const lines = [];
+    lines.push('Treemap: ' + items.length + ' элем., сумма ' + total);
+    lines.push(items.map(i => (i.label || '?') + ': ' + i.value).join(', '));
+    return lines.join('\n');
+  }
+
+  function describeCurrent() {
+    if (currentMode === 'graph')   return describeGraph();
+    if (currentMode === 'grid')    return describeGrid();
+    if (currentMode === 'treemap') return describeTreemap();
+    return '';
+  }
+
+  /* ================= copy ================= */
+  async function copyCurrent() {
+    const text = describeCurrent();
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Скопировано');
+        hideTextModal();
+        return;
+      } catch (err) {
+        console.warn('Clipboard API недоступен:', err);
+      }
+    }
+
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText =
+        'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;' +
+        'padding:0;border:0;outline:0;';
+      document.body.appendChild(ta);
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) {
+        showToast('Скопировано');
+        hideTextModal();
+        return;
+      }
+    } catch (err) {
+      console.warn('execCommand("copy") не сработал:', err);
+    }
+
+    showTextModal(text);
+  }
+
+  function showTextModal(text) {
+    modalText.value = text;
+    textModal.hidden = false;
+    setTimeout(() => {
+      try {
+        modalText.focus({ preventScroll: true });
+        modalText.select();
+        modalText.setSelectionRange(0, text.length);
+      } catch (err) {}
+    }, 60);
+    showToast('Скопируйте текст из окна');
+  }
+  function hideTextModal() { textModal.hidden = true; }
+
+  document.getElementById('btnSelectAll').addEventListener('click', () => {
+    modalText.focus({ preventScroll: true });
+    modalText.select();
+    modalText.setSelectionRange(0, modalText.value.length);
+  });
+  document.getElementById('btnModalClose').addEventListener('click', hideTextModal);
+  textModal.addEventListener('pointerdown', (e) => {
+    if (e.target === textModal) hideTextModal();
+  });
+
+  /* ================= toast ================= */
+  let toastTimer = null;
+  let toastAction = null;
+
+  function showToast(msg, actionLabel, actionFn) {
+    toastMsg.textContent = msg;
+    toastAction = actionFn || null;
+
+    if (actionFn) {
+      toastAct.hidden = false;
+      toastAct.textContent = actionLabel || 'Отменить';
+    } else {
+      toastAct.hidden = true;
+    }
+
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove('show');
+      toastAction = null;
+    }, 3000);
+  }
+
+  toastAct.addEventListener('click', () => {
+    if (toastAction) {
+      const fn = toastAction;
+      toastAction = null;
+      toastEl.classList.remove('show');
+      clearTimeout(toastTimer);
+      fn();
+    }
+  });
+
+  /* ================= mode switch ================= */
+  function setMode(mode) {
+    currentMode = mode;
+
+    document.querySelectorAll('.tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.mode === mode);
+    });
+
+    const isGraph   = (mode === 'graph');
+    const isGrid    = (mode === 'grid');
+    const isTreemap = (mode === 'treemap');
+
+    svg.hidden = !isGraph;
+    gridWrap.hidden = !isGrid;
+    treemapWrap.hidden = !isTreemap;
+
+    graphTools.classList.toggle('visible', isGraph);
+    gridTools.classList.toggle('visible', isGrid);
+    treemapTools.classList.toggle('visible', isTreemap);
+
+    if (isGraph) {
+      renderGraph();
+    } else if (isGrid) {
+      setTimeout(recomputeGrid, 0);
+    } else if (isTreemap) {
+      setTimeout(() => { renderTreemapList(); renderTreemap(); }, 0);
+    }
+    updateStats();
+    save();
+  }
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => setMode(tab.dataset.mode));
+  });
+
+  /* ================= graph toolbar ================= */
+  btnMode.addEventListener('click', () => {
+    editMode = (editMode === 'edit') ? 'delete' : 'edit';
+    selectedId = null;
+    btnMode.textContent = editMode === 'edit' ? 'Правка' : 'Удаление';
+    btnMode.classList.toggle('danger', editMode === 'delete');
+    hintGraph.textContent = editMode === 'edit'
+      ? 'Тап по пустому месту — вершина. Тап по вершине, затем по другой — ребро. Долгое нажатие — удалить.'
+      : 'Тап по вершине или ребру — удалить.';
+    renderGraph();
+  });
+
+  btnClear.addEventListener('click', () => {
+    if (graphState.nodes.length === 0) { showToast('Граф уже пуст'); return; }
+    if (confirm('Удалить все вершины и рёбра?')) {
+      pushUndo();
+      graphState.nodes = [];
+      graphState.edges = [];
+      graphState.nextId = 1;
+      graphState.labelCounter = 0;
+      selectedId = null;
+      renderGraph(); save();
+      showToast('Граф очищен', 'Отменить', undo);
+    }
+  });
+
+  btnCopyGraph.addEventListener('click', copyCurrent);
+  btnUndo.addEventListener('click', undo);
+  btnRedo.addEventListener('click', redo);
+
+  sizeSeg.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const size = btn.dataset.size;
+      if (!SIZES[size] || graphState.vertexSize === size) return;
+      graphState.vertexSize = size;
+      updateSizeButtons();
+      save();
+    });
+  });
+
+  function updateSizeButtons() {
+    sizeSeg.querySelectorAll('button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.size === graphState.vertexSize);
+    });
+  }
+
+  /* ================= grid toolbar ================= */
+  btnApplySize.addEventListener('click', applyGridSize);
+
+  [inRows, inCols].forEach(inp => {
+    inp.addEventListener('change', applyGridSize);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
+    });
+    inp.addEventListener('blur', () => {
+      let v = parseInt(inp.value, 10);
+      const fallback = inp === inRows ? gridState.rows : gridState.cols;
+      if (!Number.isFinite(v)) v = fallback;
+      inp.value = clamp(v, 1, MAX_DIM);
+    });
+  });
+
+  btnClearGrid.addEventListener('click', () => {
+    const filled = gridState.cells.some(v => v != null);
+    if (!filled) { showToast('Поле уже пусто'); return; }
+    if (confirm('Очистить все клетки?')) {
+      const backup = gridState.cells.slice();
+      gridState.cells = makeCells(gridState.rows, gridState.cols);
+      drawGridAll();
+      updateStats();
+      save();
+      showToast('Поле очищено', 'Отменить', () => {
+        gridState.cells = backup;
+        drawGridAll();
+        updateStats();
+        save();
+      });
+    }
+  });
+
+  btnCopyGrid.addEventListener('click', copyCurrent);
+
+  /* ================= treemap toolbar ================= */
+  btnAddItem.addEventListener('click', () => {
+    const item = newTreemapItem('', 10);
+    treemapState.items.push(item);
+    renderTreemapList();
+    updateStats();
+    save();
+    setTimeout(() => {
+      const rows = tmList.querySelectorAll('.tm-item');
+      if (rows.length) {
+        const last = rows[rows.length - 1];
+        const inp = last.querySelector('.tm-label');
+        if (inp) inp.focus();
+        last.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 0);
+  });
+
+  btnClearTreemap.addEventListener('click', () => {
+    if (treemapState.items.length === 0) { showToast('Treemap уже пуст'); return; }
+    if (confirm('Удалить все элементы?')) {
+      const backup = treemapState.items.slice();
+      treemapState.items = [];
+      renderTreemapList();
+      renderTreemap();
+      updateStats();
+      save();
+      showToast('Treemap очищен', 'Отменить', () => {
+        treemapState.items = backup;
+        renderTreemapList();
+        renderTreemap();
+        updateStats();
+        save();
+      });
+    }
+  });
+
+  btnCopyTreemap.addEventListener('click', copyCurrent);
+
+  /* ================= persistence ================= */
+  function save() {
+    try {
+      const data = {
+        version: 3,
+        mode: currentMode,
+        graph: graphState,
+        grid: {
+          rows: gridState.rows,
+          cols: gridState.cols,
+          cells: gridState.cells,
+          palette: gridState.palette,
+          activeTool: gridState.activeTool
+        },
+        treemap: {
+          items: treemapState.items,
+          nextId: treemapState.nextId
+        }
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {}
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) { loadLegacy(); return; }
+
+      const s = JSON.parse(raw);
+
+      if (s && s.graph && Array.isArray(s.graph.nodes)) {
+        Object.assign(graphState, {
+          nodes: s.graph.nodes,
+          edges: s.graph.edges || [],
+          nextId: s.graph.nextId || 1,
+          labelCounter: s.graph.labelCounter || 0,
+          vertexSize: SIZES[s.graph.vertexSize] ? s.graph.vertexSize : 'md'
+        });
+        graphState.nodes.forEach(n => {
+          if (!SIZES[n.size]) n.size = 'md';
+        });
+      }
+
+      if (s.grid) {
+        const rows = clamp(parseInt(s.grid.rows, 10) || 8, 1, MAX_DIM);
+        const cols = clamp(parseInt(s.grid.cols, 10) || 8, 1, MAX_DIM);
+        gridState.rows = rows;
+        gridState.cols = cols;
+        gridState.palette = Array.isArray(s.grid.palette) && s.grid.palette.length
+          ? s.grid.palette.map(p => ({ color: p.color || '#888', name: p.name || '' }))
+          : DEFAULT_PALETTE.map(c => ({ color: c.color, name: c.name }));
+        gridState.activeTool = (typeof s.grid.activeTool === 'number') ? s.grid.activeTool : 0;
+        if (gridState.activeTool >= gridState.palette.length) gridState.activeTool = -1;
+
+        const expected = rows * cols;
+        if (Array.isArray(s.grid.cells) && s.grid.cells.length === expected) {
+          gridState.cells = s.grid.cells.slice();
+        } else {
+          const cells = makeCells(rows, cols);
+          if (Array.isArray(s.grid.cells)) {
+            const oldCols = parseInt(s.grid.cols, 10) || cols;
+            for (let i = 0; i < s.grid.cells.length; i++) {
+              const rr = Math.floor(i / oldCols);
+              const cc = i % oldCols;
+              if (rr < rows && cc < cols) cells[rr * cols + cc] = s.grid.cells[i];
+            }
+          }
+          gridState.cells = cells;
+        }
+      }
+
+      if (s.treemap && Array.isArray(s.treemap.items)) {
+        treemapState.items = s.treemap.items.map(it => ({
+          id: it.id || 0,
+          label: String(it.label != null ? it.label : ''),
+          value: Number.isFinite(it.value) ? it.value : 0,
+          color: it.color || TREEMAP_COLORS[0]
+        }));
+        treemapState.nextId = s.treemap.nextId || (treemapState.items.reduce((m, i) => Math.max(m, i.id), 0) + 1);
+      }
+
+      if (s.mode === 'graph' || s.mode === 'grid' || s.mode === 'treemap') {
+        currentMode = s.mode;
+      }
+      return;
+    } catch (e) {}
+    loadLegacy();
+  }
+
+  function loadLegacy() {
+    try {
+      const oldRaw = localStorage.getItem('graph-builder-v2') || localStorage.getItem('graph-builder');
+      if (!oldRaw) return;
+      const s = JSON.parse(oldRaw);
+      if (s && Array.isArray(s.nodes)) {
+        Object.assign(graphState, {
+          nodes: s.nodes,
+          edges: s.edges || [],
+          nextId: s.nextId || 1,
+          labelCounter: s.labelCounter || 0,
+          vertexSize: SIZES[s.vertexSize] ? s.vertexSize : 'md'
+        });
+        graphState.nodes.forEach(n => { if (!SIZES[n.size]) n.size = 'md'; });
+      }
+    } catch (e) {}
+  }
+
+  /* ================= init ================= */
+  window.addEventListener('resize', () => {
+    if (currentMode === 'graph') {
+      graphState.nodes.forEach(n => {
+        const sz = sizeOf(n);
+        const p = clampGraphPos(n.x, n.y, sz.r);
+        n.x = p.x; n.y = p.y;
+      });
+      renderGraph();
+    } else if (currentMode === 'grid') {
+      recomputeGrid();
+    } else {
+      renderTreemap();
+    }
+  });
+
+  gridState.cells = makeCells(gridState.rows, gridState.cols);
+  load();
+
+  if (gridState.cells.length !== gridState.rows * gridState.cols) {
+    gridState.cells = makeCells(gridState.rows, gridState.cols);
+  }
+
+  if (treemapState.items.length === 0) {
+    treemapState.items = [
+      newTreemapItem('A', 40),
+      newTreemapItem('B', 30),
+      newTreemapItem('C', 20),
+      newTreemapItem('D', 10)
+    ];
+  }
+
+  inRows.value = gridState.rows;
+  inCols.value = gridState.cols;
+
+  updateSizeButtons();
+  updateUndoButtons();
+  renderPalette();
+
+  setMode(currentMode);
+  if (currentMode === 'graph') renderGraph();
+
+})();
+</script>
+</body>
+</html>
