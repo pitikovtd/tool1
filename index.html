@@ -62,7 +62,6 @@
       linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
     background-size:28px 28px;
   }
-  #canvas[hidden]{display:none}
 
   .edge{stroke:#3a4a68;stroke-width:2.5;stroke-linecap:round}
   .edge-hit{stroke:transparent;stroke-width:20;pointer-events:stroke}
@@ -72,7 +71,6 @@
 
   /* ---------- grid ---------- */
   #gridWrap{flex:1;min-height:0;position:relative;overflow:hidden}
-  #gridWrap[hidden]{display:none}
   #gridScroll{
     position:absolute;inset:0;overflow:auto;
     -webkit-overflow-scrolling:touch;
@@ -95,7 +93,6 @@
     flex:1;min-height:0;padding:16px;
     display:flex;align-items:center;justify-content:center;
   }
-  #treemapWrap[hidden]{display:none}
   #treemapCanvas{
     display:block;
     background:#0a0e16;
@@ -159,6 +156,19 @@
     user-select:text;-webkit-user-select:text;
   }
   .field input:focus{border-color:var(--accent)}
+
+  /* поле имени выбранной вершины */
+  #nodeEditRow{
+    display:none;
+    align-items:center;gap:8px;
+  }
+  #nodeEditRow.visible{display:flex}
+  #nodeEditRow .field{flex:1}
+  #inNodeLabel{
+    flex:1;width:auto;text-align:left;padding:0 10px;
+    font-family:inherit;font-size:14px;
+  }
+  #inNodeLabel::placeholder{color:var(--muted);font-weight:400}
 
   .palette{
     display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;
@@ -308,12 +318,12 @@
 
   <main id="stage">
     <svg id="canvas"></svg>
-    <div id="gridWrap" hidden>
+    <div id="gridWrap" style="display:none">
       <div id="gridScroll">
         <canvas id="gridCanvas"></canvas>
       </div>
     </div>
-    <div id="treemapWrap" hidden>
+    <div id="treemapWrap" style="display:none">
       <canvas id="treemapCanvas"></canvas>
     </div>
   </main>
@@ -330,6 +340,13 @@
         <button class="icon" id="btnUndo" aria-label="Отменить">↶</button>
         <button class="icon" id="btnRedo" aria-label="Повторить">↷</button>
       </div>
+
+      <div class="row" id="nodeEditRow">
+        <label class="field">ВЕРШИНА
+          <input type="text" id="inNodeLabel" placeholder="введите имя" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off">
+        </label>
+      </div>
+
       <div class="row">
         <button class="btn grow" id="btnMode">Правка</button>
         <button class="btn danger grow" id="btnClear">Очистить</button>
@@ -428,6 +445,9 @@
   const btnUndo      = document.getElementById('btnUndo');
   const btnRedo      = document.getElementById('btnRedo');
   const sizeSeg      = document.getElementById('sizeSeg');
+
+  const nodeEditRow  = document.getElementById('nodeEditRow');
+  const inNodeLabel  = document.getElementById('inNodeLabel');
 
   const inRows       = document.getElementById('inRows');
   const inCols       = document.getElementById('inCols');
@@ -665,8 +685,56 @@
     svg.textContent = '';
     svg.appendChild(frag);
 
+    syncNodeEditRow();
     updateStats();
   }
+
+  function syncNodeEditRow() {
+    const sel = selectedId != null ? nodeById(selectedId) : null;
+    if (sel) {
+      nodeEditRow.classList.add('visible');
+      if (document.activeElement !== inNodeLabel) {
+        inNodeLabel.value = sel.label;
+      }
+    } else {
+      nodeEditRow.classList.remove('visible');
+      if (document.activeElement === inNodeLabel) inNodeLabel.blur();
+      inNodeLabel.value = '';
+    }
+  }
+
+  /* Редактирование имени выбранной вершины */
+  let labelBeforeEdit = '';
+  let labelEditSnapshot = null;
+
+  inNodeLabel.addEventListener('focus', () => {
+    if (selectedId == null) return;
+    const n = nodeById(selectedId);
+    if (!n) return;
+    labelBeforeEdit = n.label;
+    labelEditSnapshot = graphSnapshot();
+    inNodeLabel.select();
+  });
+
+  inNodeLabel.addEventListener('input', () => {
+    if (selectedId == null) return;
+    const n = nodeById(selectedId);
+    if (!n) return;
+    n.label = inNodeLabel.value;
+    renderGraph();
+    save();
+  });
+
+  inNodeLabel.addEventListener('blur', () => {
+    if (selectedId != null && labelEditSnapshot && inNodeLabel.value !== labelBeforeEdit) {
+      undoStack.push(labelEditSnapshot);
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+      redoStack = [];
+      updateUndoButtons();
+      save();
+    }
+    labelEditSnapshot = null;
+  });
 
   function updateStats() {
     if (currentMode === 'graph') {
@@ -684,6 +752,8 @@
   function onGraphPointerDown(e) {
     if (currentMode !== 'graph') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (document.activeElement === inNodeLabel) inNodeLabel.blur();
 
     const p = getSVGPos(e);
     const t = e.target;
@@ -892,7 +962,6 @@
     updateStats();
   }
 
-  /* --- space+drag pan, right-click erase, normal paint --- */
   let spaceDown = false;
   let painting = null;
 
@@ -1333,14 +1402,18 @@
     lines.push('Граф: вершин — ' + n + ', рёбер — ' + m);
     lines.push('Вершины: ' + graphState.nodes.map(v => {
       const tag = SIZE_TAG[v.size] || 'M';
-      return v.label + '(' + tag + ')';
+      const name = (v.label && v.label.trim() !== '') ? v.label : '?';
+      return name + '(' + tag + ')';
     }).join(', '));
 
     if (m > 0) {
       const pairs = graphState.edges
         .map(e => {
           const a = nodeById(e.a), b = nodeById(e.b);
-          return (a && b) ? a.label + '—' + b.label : null;
+          if (!a || !b) return null;
+          const na = (a.label && a.label.trim() !== '') ? a.label : '?';
+          const nb = (b.label && b.label.trim() !== '') ? b.label : '?';
+          return na + '—' + nb;
         })
         .filter(Boolean);
       lines.push('Рёбра: ' + pairs.join(', '));
@@ -1502,20 +1575,23 @@
     const isGrid    = (mode === 'grid');
     const isTreemap = (mode === 'treemap');
 
-    svg.hidden = !isGraph;
-    gridWrap.hidden = !isGrid;
-    treemapWrap.hidden = !isTreemap;
+    // ВАЖНО: у SVG-элемента нет свойства .hidden (как у HTMLElement),
+    // поэтому управляем видимостью через style.display
+    svg.style.display        = isGraph   ? 'block' : 'none';
+    gridWrap.style.display   = isGrid    ? 'block' : 'none';
+    treemapWrap.style.display = isTreemap ? 'flex'  : 'none';
 
     graphTools.classList.toggle('visible', isGraph);
     gridTools.classList.toggle('visible', isGrid);
     treemapTools.classList.toggle('visible', isTreemap);
 
     if (isGraph) {
-      renderGraph();
+      // после включения display нужно дождаться перерасчёта layout
+      requestAnimationFrame(() => renderGraph());
     } else if (isGrid) {
-      setTimeout(recomputeGrid, 0);
+      requestAnimationFrame(() => recomputeGrid());
     } else if (isTreemap) {
-      setTimeout(() => { renderTreemapList(); renderTreemap(); }, 0);
+      requestAnimationFrame(() => { renderTreemapList(); renderTreemap(); });
     }
     updateStats();
     save();
@@ -1686,6 +1762,7 @@
         });
         graphState.nodes.forEach(n => {
           if (!SIZES[n.size]) n.size = 'md';
+          if (typeof n.label !== 'string') n.label = '?';
         });
       }
 
@@ -1748,7 +1825,10 @@
           labelCounter: s.labelCounter || 0,
           vertexSize: SIZES[s.vertexSize] ? s.vertexSize : 'md'
         });
-        graphState.nodes.forEach(n => { if (!SIZES[n.size]) n.size = 'md'; });
+        graphState.nodes.forEach(n => {
+          if (!SIZES[n.size]) n.size = 'md';
+          if (typeof n.label !== 'string') n.label = '?';
+        });
       }
     } catch (e) {}
   }
@@ -1798,4 +1878,4 @@
 })();
 </script>
 </body>
-</html> 
+</html>
